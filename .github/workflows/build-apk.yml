@@ -29,8 +29,13 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
+      - name: Create fresh Android project & add icon
+        run: |
+          rm -rf android
+          npx cap add android
+          npm install @capacitor/assets --save-dev --legacy-peer-deps
+          npx capacitor-assets generate --android
+          npx cap sync android
 
       - name: Build Debug APK
         run: |
