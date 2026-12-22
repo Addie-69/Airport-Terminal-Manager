@@ -1,0 +1,6 @@
+{
+  "name": "China Hub Airport Apron & Terminal 3D",
+  "description": "Interactive 3D architectural and ground operations simulation of a modern Chinese international airport apron and Terminal 3 concourse.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
