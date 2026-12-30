@@ -1,13 +1,14 @@
-name: Build Android APK
+name: Build Android AAB and APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -15,13 +16,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 20
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: 21
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -29,22 +30,29 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Create fresh Android project & add icon
-        run: |
-          rm -rf android
-          npx cap add android
-          npm install @capacitor/assets --save-dev --legacy-peer-deps
-          npx capacitor-assets generate --android
-          npx cap sync android
+      - name: Sync Capacitor
+        run: npx cap sync android
 
-      - name: Build Debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+      - name: Make Gradle executable
+        run: chmod +x android/gradlew
 
-      - name: Upload APK
+      - name: Build Release AAB (for Play Store)
+        working-directory: android
+        run: ./gradlew bundleRelease
+
+      - name: Build Debug APK (for Phone Testing)
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Airport-Terminal-Manager-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: airport-terminal-manager-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: airport-terminal-manager-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          
