@@ -38,7 +38,7 @@ jobs:
 
       - name: Build Release AAB (for Play Store)
         working-directory: android
-        run: ./gradlew bundleRelease
+        run: ./gradlew :app:bundleRelease
 
       - name: Sign Release AAB
         uses: r0adkll/sign-android-release@v1
@@ -51,7 +51,7 @@ jobs:
 
       - name: Build Debug APK (for Phone Testing)
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleDebug
 
       - name: Upload AAB Artifact
         uses: actions/upload-artifact@v4
