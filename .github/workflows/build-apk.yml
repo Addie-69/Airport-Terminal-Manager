@@ -38,7 +38,7 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Force Landscape, Immersive Fullscreen, Performance & Hard-Pause Audio
+      - name: Force Landscape, Immersive Fullscreen, Performance & Hard-Mute Audio
         run: |
           sed -i 's/<application/<application android:hardwareAccelerated="true" android:largeHeap="true"/g' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/g' android/app/src/main/AndroidManifest.xml
@@ -49,24 +49,22 @@ jobs:
             cat << EOF > "$MAIN_JAVA"
           $PKG
 
+          import android.content.Context;
+          import android.media.AudioManager;
           import android.os.Bundle;
-          import android.view.View;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+              private AudioManager audioManager;
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                   hideSystemBars();
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      getBridge().getWebView().evaluateJavascript(
-                          "if (!window.__audioCtxPatched) { window.__audioCtxPatched = true; window.__audioCtxList = []; const Orig = window.AudioContext || window.webkitAudioContext; if (Orig) { window.AudioContext = window.webkitAudioContext = function(...args) { const ctx = new Orig(...args); window.__audioCtxList.push(ctx); return ctx; }; } }",
-                          null
-                      );
-                  }
               }
 
               @Override
@@ -91,13 +89,14 @@ jobs:
                   super.onPause();
                   if (getBridge() != null && getBridge().getWebView() != null) {
                       getBridge().getWebView().evaluateJavascript(
-                          "window.dispatchEvent(new Event('pagehide'));" +
-                          "document.querySelectorAll('audio, video').forEach(el => { el.dataset.wasPlaying = !el.paused; el.pause(); });" +
-                          "if (window.__audioCtxList) window.__audioCtxList.forEach(c => { if (c.state === 'running') c.suspend(); });",
+                          "document.querySelectorAll('audio, video').forEach(el => { el.dataset.wasPlaying = !el.paused; el.pause(); });",
                           null
                       );
                       getBridge().getWebView().onPause();
                       getBridge().getWebView().pauseTimers();
+                  }
+                  if (audioManager != null) {
+                      audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
                   }
               }
 
@@ -105,15 +104,29 @@ jobs:
               public void onResume() {
                   super.onResume();
                   hideSystemBars();
+                  if (audioManager != null) {
+                      audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+                  }
                   if (getBridge() != null && getBridge().getWebView() != null) {
                       getBridge().getWebView().resumeTimers();
                       getBridge().getWebView().onResume();
                       getBridge().getWebView().evaluateJavascript(
-                          "if (window.__audioCtxList) window.__audioCtxList.forEach(c => { if (c.state === 'suspended') c.resume(); });" +
                           "document.querySelectorAll('audio, video').forEach(el => { if (el.dataset.wasPlaying === 'true') el.play(); });",
                           null
                       );
                   }
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (audioManager != null) {
+                      audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+                  }
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().stopLoading();
+                      getBridge().getWebView().destroy();
+                  }
+                  super.onDestroy();
               }
           }
           EOF
