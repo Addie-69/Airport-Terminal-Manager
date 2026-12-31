@@ -38,27 +38,80 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Force Landscape, Fullscreen & Auto-Pause Audio
+      - name: Force Landscape, Immersive Fullscreen & Hard-Pause Audio
         run: |
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/g' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowFullscreen">true<\/item>/g' android/app/src/main/res/values/styles.xml
+          sed -i 's/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowFullscreen">true<\/item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges<\/item>/g' android/app/src/main/res/values/styles.xml
           MAIN_JAVA=$(find android/app/src/main/java -name "MainActivity.java")
           if [ -n "$MAIN_JAVA" ]; then
-            sed -i '$d' "$MAIN_JAVA"
-            cat << 'EOF' >> "$MAIN_JAVA"
+            PKG=$(head -n 1 "$MAIN_JAVA")
+            cat << EOF > "$MAIN_JAVA"
+          $PKG
+
+          import android.os.Bundle;
+          import android.view.View;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  hideSystemBars();
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().evaluateJavascript(
+                          "if (!window.__audioCtxPatched) { window.__audioCtxPatched = true; window.__audioCtxList = []; const Orig = window.AudioContext || window.webkitAudioContext; if (Orig) { window.AudioContext = window.webkitAudioContext = function(...args) { const ctx = new Orig(...args); window.__audioCtxList.push(ctx); return ctx; }; } }",
+                          null
+                      );
+                  }
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      hideSystemBars();
+                  }
+              }
+
+              private void hideSystemBars() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (controller != null) {
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                      controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                  }
+              }
+
               @Override
               public void onPause() {
                   super.onPause();
                   if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().evaluateJavascript(
+                          "window.dispatchEvent(new Event('pagehide'));" +
+                          "document.querySelectorAll('audio, video').forEach(el => { el.dataset.wasPlaying = !el.paused; el.pause(); });" +
+                          "if (window.__audioCtxList) window.__audioCtxList.forEach(c => { if (c.state === 'running') c.suspend(); });",
+                          null
+                      );
                       getBridge().getWebView().onPause();
+                      getBridge().getWebView().pauseTimers();
                   }
               }
 
               @Override
               public void onResume() {
                   super.onResume();
+                  hideSystemBars();
                   if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().resumeTimers();
                       getBridge().getWebView().onResume();
+                      getBridge().getWebView().evaluateJavascript(
+                          "if (window.__audioCtxList) window.__audioCtxList.forEach(c => { if (c.state === 'suspended') c.resume(); });" +
+                          "document.querySelectorAll('audio, video').forEach(el => { if (el.dataset.wasPlaying === 'true') el.play(); });",
+                          null
+                      );
                   }
               }
           }
