@@ -38,6 +38,33 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Force Landscape, Fullscreen & Auto-Pause Audio
+        run: |
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">/<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowFullscreen">true<\/item>/g' android/app/src/main/res/values/styles.xml
+          MAIN_JAVA=$(find android/app/src/main/java -name "MainActivity.java")
+          if [ -n "$MAIN_JAVA" ]; then
+            sed -i '$d' "$MAIN_JAVA"
+            cat << 'EOF' >> "$MAIN_JAVA"
+              @Override
+              public void onPause() {
+                  super.onPause();
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().onPause();
+                  }
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().onResume();
+                  }
+              }
+          }
+          EOF
+          fi
+
       - name: Make Gradle executable
         run: chmod +x android/gradlew
 
