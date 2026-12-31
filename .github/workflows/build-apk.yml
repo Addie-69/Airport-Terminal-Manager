@@ -40,6 +40,15 @@ jobs:
         working-directory: android
         run: ./gradlew bundleRelease
 
+      - name: Sign Release AAB
+        uses: r0adkll/sign-android-release@v1
+        with:
+          releaseDirectory: android/app/build/outputs/bundle/release
+          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
       - name: Build Debug APK (for Phone Testing)
         working-directory: android
         run: ./gradlew assembleDebug
@@ -55,4 +64,3 @@ jobs:
         with:
           name: airport-terminal-manager-apk
           path: android/app/build/outputs/apk/debug/*.apk
-          
